@@ -16,6 +16,10 @@
 环境变量：
     WB_PUSH_TYPE   推送渠道，serverchan 或 pushplus（默认 serverchan）
     WB_PUSH_KEY    对应的 SendKey / token（不给则跳过推送类 Secret）
+
+命令行：
+    --repo OWNER/REPO   指定目标仓库（默认 Zuolijia/workbuddy_auto_checkin）
+    --refresh           本机重新导出 WorkBuddy token，并保留已配好的推送渠道配置
 """
 
 import base64
@@ -28,6 +32,20 @@ import urllib.request
 OWNER = "Zuolijia"
 REPO = "workbuddy_auto_checkin"
 API = "https://api.github.com"
+
+
+def parse_repo_arg(argv):
+    """允许用 --repo OWNER/REPO 覆盖目标仓库，fork 后改到自己的仓库。"""
+    if "--repo" in argv:
+        idx = argv.index("--repo")
+        if idx + 1 < len(argv):
+            spec = argv[idx + 1].strip().strip("/")
+            if spec.endswith(".git"):
+                spec = spec[:-4]
+            if "/" in spec:
+                owner, _, repo = spec.partition("/")
+                return owner, repo
+    return OWNER, REPO
 
 
 def log(m):
@@ -121,6 +139,8 @@ def box_seal(plaintext, pubkey_b64):
 
 
 def main():
+    global OWNER, REPO
+    OWNER, REPO = parse_repo_arg(sys.argv)
     log("=== 写入 GitHub Actions Secret ===")
     log("仓库：%s/%s" % (OWNER, REPO))
     log("")

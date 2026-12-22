@@ -8,10 +8,10 @@
 
 - 一个 WPS/金山文档账号
 - `token`：在本机导出一次（这一步 WPS 替代不了，解密密钥绑在本机客户端里，约 28 天重复一次）。
-  两种形式任选：
-  - 没装 Python：下载仓库里的 **`refresh_token.exe`**，双击运行，复制 `----- 以下为 token -----`
-    到 `----- 以上为 token -----` 之间那串字符（首次运行 SmartScreen 拦截时点「更多信息 → 仍要运行」）
-  - 装了 Python：运行 `refresh_token.py`，同样复制标记之间的 token
+  在项目根目录运行 `python refresh_token.py`（需 Python 3.8+，脚本零第三方依赖），
+  复制 `----- 以下为 token -----` 到 `----- 以上为 token -----` 之间那串字符。
+  装了 [gh CLI](https://cli.github.com/) 并已 `gh auth login` 的，也可以用
+  `python refresh_token.py --gh-repo 你的用户名/workbuddy_auto_checkin` 直接写入 GitHub Secret。
 - 微信推送渠道（可选，不填就只回写表格不推送）：
   - **Server酱**：扫码登录 https://sct.ftqq.com/login，拿 SendKey
   - **PushPlus**：扫码关注公众号「pushplus 推送加」，在「个人中心」拿 token
@@ -22,11 +22,11 @@
 2. 打开脚本编辑器：智能表格菜单里的 **脚本/效率 → 高级开发 → AirScript 脚本编辑器**（不同版本入口名称略有差异；如果在 WPS Office 客户端里打开，是「效率」页签 → 「高级开发」）。
 3. 新建脚本，把 [`wb_auto_airscript.js`](wb_auto_airscript.js) 全文粘贴进去。要在【文档共享脚本】中，后面【定时任务】用。
 
-![AirScript脚本](C:\Users\Admin\WorkBuddy\2026-10-13-09-32-05\wb-auto\wps\AirScript脚本.jpg)
+![AirScript脚本](AirScript脚本.jpg)
 
 4. 在编辑器工具栏的**「服务」里添加「网络 API」**——不加这个，脚本发不出任何请求。
 
-![网络服务](C:\Users\Admin\WorkBuddy\2026-10-13-09-32-05\wb-auto\wps\网络服务.jpg)
+![网络服务](网络服务.jpg)
 
 5. 保存脚本，点一次「运行」做测试。脚本会自动创建名为 **签到自动化** 的工作表，里面有：
 
@@ -38,11 +38,11 @@
 | B4 | 接口地址（留空即可，脚本会写默认值） |
 | B5 / B6 / B7 / B8 | 运行后自动回写：签到结论 / 猫猫结论 / 整体 / 上次运行时间 |
 
-![wps](C:\Users\Admin\WorkBuddy\2026-10-13-09-32-05\wb-auto\wps\wps.jpg)
+![wps](wps.jpg)
 
 6. 测试通过后，回到 **效率 → 高级开发 → 定时任务 → 新建任务**，选「每天」+ 时间，关联这个脚本。
 
-![wps定时任务](C:\Users\Admin\WorkBuddy\2026-10-13-09-32-05\wb-auto\wps\wps定时任务.jpg)
+![wps定时任务](wps定时任务.jpg)
 
 之后每天自动执行；打开表格就能看到最近一次的结果，不用翻日志。
 
