@@ -160,31 +160,81 @@ def find_auth_file():
 
 
 def find_runtime():
-    """定位 WorkBuddy 可执行文件：环境变量 → 常见安装目录 → 注册表。"""
+    """定位 WorkBuddy 的 Electron 内核可执行文件。
+
+    优先级：环境变量 → 新版版本目录（versions/<ver>/<App>-app.exe）→ 旧版单文件 → 注册表。
+
+    新版（5.x 多版本架构）里，顶层的 WorkBuddy.exe 只是一个启动器：
+    它不认 `-e` 参数，会直接拉起主程序并在 stdout 打 activation-log，
+    导致解密助手拿到非 JSON 输出。因此必须定位到 versions/ 下的
+    <AppName>-app.exe，那才是真正的 Electron 内核。
+    """
     override = os.environ.get("WORKBUDDY_EXE")
     if override:
         if os.path.isfile(override):
             return os.path.abspath(override)
         raise SystemExit("WORKBUDDY_EXE 指向的文件不存在")
+
+    roots = []
     home = os.path.expanduser("~")
     local = os.environ.get("LOCALAPPDATA") or os.path.join(home, "AppData", "Local")
-    candidates = [os.path.join(local, "Programs", "WorkBuddy", "WorkBuddy.exe")]
+    roots.append(os.path.join(local, "Programs", "WorkBuddy"))
     for name in ("ProgramFiles", "ProgramFiles(x86)"):
         if os.environ.get(name):
-            candidates.append(os.path.join(os.environ[name], "WorkBuddy", "WorkBuddy.exe"))
-    for path in candidates:
+            roots.append(os.path.join(os.environ[name], "WorkBuddy"))
+    # 兜底：常见非默认安装位置（含本机实测的 E:\Program\Tecent\WorkBuddy）
+    for root in ("C:/", "D:/", "E:/"):
+        roots.append(os.path.join(root, "WorkBuddy"))
+    roots.append(os.path.join("E:/", "Program", "Tecent", "WorkBuddy"))
+
+    seen = set()
+    ordered = []
+    for r in roots:
+        r = os.path.abspath(r)
+        if r in seen:
+            continue
+        seen.add(r)
+        ordered.append(r)
+
+    # 1) 新版：versions/<ver>/<App>-app.exe —— 按版本号倒序取最新
+    for root in ordered:
+        versions_dir = os.path.join(root, "versions")
+        if not os.path.isdir(versions_dir):
+            continue
+        try:
+            versions = sorted(
+                (d for d in os.listdir(versions_dir) if not d.startswith(".")),
+                key=_version_key, reverse=True)
+        except OSError:
+            continue
+        for ver in versions:
+            vdir = os.path.join(versions_dir, ver)
+            for name in sorted(os.listdir(vdir)):
+                if name.lower().endswith("-app.exe"):
+                    path = os.path.join(vdir, name)
+                    if os.path.isfile(path):
+                        return os.path.abspath(path)
+
+    # 2) 旧版单文件布局
+    for root in ordered:
+        path = os.path.join(root, "WorkBuddy.exe")
         if os.path.isfile(path):
             return os.path.abspath(path)
+
+    # 3) 注册表
     if sys.platform == "win32":
         found = _registry_runtime()
         if found:
             return found
-    # 兜底：常见非默认安装位置（含本机实测的 D:\WorkBuddy）
-    for root in ("C:/", "D:/", "E:/"):
-        p = os.path.join(root, "WorkBuddy", "WorkBuddy.exe")
-        if os.path.isfile(p):
-            return os.path.abspath(p)
     raise SystemExit("未找到 WorkBuddy 客户端，请设置 WORKBUDDY_EXE 环境变量")
+
+
+def _version_key(name):
+    """把版本目录名排序键：能解析成数字段的按数字比，不能的排后面。"""
+    parts = []
+    for chunk in name.replace("-", ".").replace("_", ".").split("."):
+        parts.append((0, int(chunk)) if chunk.isdigit() else (1, 0))
+    return parts
 
 
 def _registry_runtime():
@@ -239,7 +289,13 @@ def run_helper(exe, request):
     try:
         reply = json.loads(out.decode("utf-8"))
     except (ValueError, UnicodeError):
-        raise SystemExit("解密助手返回无效结果")
+        head = out[:120].decode("utf-8", "replace")
+        raise SystemExit(
+            "解密助手返回无效结果（期望 JSON，实际开头：%r）。\n"
+            "  常见原因：定位到的不是 Electron 内核（顶层启动器 exe 不认 -e 参数）。\n"
+            "  解决办法：把真正的内核路径写进环境变量 WORKBUDDY_EXE，"
+            "例如 versions/<版本号>/<App>-app.exe。" % head
+        )
     if reply.get("ok") is not True:
         raise SystemExit("解密失败：" + str(reply.get("reason", "UNKNOWN")))
     return reply

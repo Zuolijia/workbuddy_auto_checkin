@@ -60,6 +60,48 @@ def api(method, path, token, payload=None, raw=False):
         return 0, {"error": "%s: %s" % (type(e).__name__, e)}
 
 
+def _run_refresh_token():
+    """调用 refresh_token.py 的解密逻辑取新 token。
+
+    直接复用模块内的函数而不是跑子进程 —— 明文 token 不会经过 stdout、
+    不会落到临时文件、也不会出现在进程列表里。
+    """
+    import importlib.util
+    here = os.path.dirname(os.path.abspath(__file__))
+    path = os.path.join(here, "refresh_token.py")
+    if not os.path.isfile(path):
+        log("[x] 找不到 refresh_token.py（同目录下）")
+        return ""
+    try:
+        spec = importlib.util.spec_from_file_location("_wb_refresh_token", path)
+        rt = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(rt)
+    except Exception as e:
+        log("[x] 加载 refresh_token.py 失败：%s: %s" % (type(e).__name__, e))
+        return ""
+
+    try:
+        auth_file = rt.find_auth_file()
+        if not auth_file:
+            log("[x] 未找到 WorkBuddy 凭据文件，请先登录 WorkBuddy 客户端")
+            return ""
+        session = rt.load_session(auth_file)
+        token = session.get("auth", {}).get("accessToken")
+        if not token:
+            log("[x] 凭据文件缺少 accessToken，请先在 WorkBuddy 登录")
+            return ""
+        if isinstance(token, str):
+            return token
+        exe = rt.find_runtime()
+        return rt.run_helper(exe, {"operation": "decrypt", "value": token})["accessToken"]
+    except SystemExit as e:
+        log("[x] 导出失败：%s" % e)
+        return ""
+    except Exception as e:
+        log("[x] 导出异常：%s: %s" % (type(e).__name__, e))
+        return ""
+
+
 def box_seal(plaintext, pubkey_b64):
     """用 PyNaCl 做 box_seal（SealedBox），与 GitHub 官方 secrets 库语义一致。
 
@@ -149,7 +191,14 @@ def main():
     if wb_token:
         secrets["WB_ACCESS_TOKEN"] = wb_token
         log("[i] WB_ACCESS_TOKEN：取自环境变量")
-    else:
+    elif "--refresh" in sys.argv:
+        log("")
+        log("[i] 正在本机重新导出 WorkBuddy token（refresh_token.py）…")
+        wb_token = _run_refresh_token()
+        if wb_token:
+            secrets["WB_ACCESS_TOKEN"] = wb_token
+            log("[√] 已取到新 token（长度 %d）" % len(wb_token))
+    if not wb_token:
         log("")
         log("请粘贴 WorkBuddy access token（下方脚本已在本机生成过，")
         log("如果你没保存，请重跑 python refresh_token.py 获取）：")
@@ -161,20 +210,37 @@ def main():
         if wb_token:
             secrets["WB_ACCESS_TOKEN"] = wb_token
 
-    push_type = os.environ.get("WB_PUSH_TYPE", "").strip() or input(
-        "\n微信推送渠道 [serverchan / pushplus，直接回车默认 serverchan]: "
-    ).strip() or "serverchan"
-    secrets["WECHAT_PUSH_TYPE"] = push_type
+    # ---- 3.5 读回现有 Secret，避免覆盖已配好的推送渠道 ----
+    existing = []
+    st, listing = api("GET", "/repos/%s/%s/actions/secrets" % (OWNER, REPO), token)
+    if st == 200:
+        existing = sorted(s["name"] for s in listing.get("secrets", []))
+        log("[i] 仓库现有 Secret：%s" % (", ".join(existing) if existing else "(无)"))
+
+    push_type = os.environ.get("WB_PUSH_TYPE", "").strip()
+    if not push_type:
+        if "WECHAT_PUSH_TYPE" in existing and "--refresh" in sys.argv:
+            log("[i] 已存在 WECHAT_PUSH_TYPE，--refresh 模式下保持不变")
+        else:
+            push_type = input(
+                "\n微信推送渠道 [serverchan / pushplus，直接回车默认 serverchan]: "
+            ).strip() or "serverchan"
+            secrets["WECHAT_PUSH_TYPE"] = push_type
 
     push_key = os.environ.get("WB_PUSH_KEY", "").strip()
     if not push_key:
-        try:
-            import getpass as g3
-            push_key = g3.getpass("推送 SendKey/token（不回显，留空则不推送）: ").strip()
-        except Exception:
-            push_key = input("推送 SendKey/token（留空则不推送）: ").strip()
-    if push_key:
-        secrets["WECHAT_PUSH_KEY"] = push_key
+        if "WECHAT_PUSH_KEY" in existing and "--refresh" in sys.argv:
+            log("[i] 已存在 WECHAT_PUSH_KEY，--refresh 模式下保持不变")
+        else:
+            try:
+                import getpass as g3
+                push_key = g3.getpass("推送 SendKey/token（不回显，留空则不推送）: ").strip()
+            except Exception:
+                push_key = input("推送 SendKey/token（留空则不推送）: ").strip()
+            if push_key:
+                secrets["WECHAT_PUSH_KEY"] = push_key
+            else:
+                log("[!] 未提供推送 key —— 结果只出现在 Actions 页面，不推微信")
     else:
         log("[!] 未提供推送 key —— 脚本会照常运行，但结果只出现在 Actions 页面，不推微信")
 
@@ -211,6 +277,9 @@ def main():
     if st == 200:
         names = sorted(s["name"] for s in listing.get("secrets", []))
         log("仓库现有 Secret：%s" % (", ".join(names) if names else "(无)"))
+        for s in listing.get("secrets", []):
+            if s.get("name") == "WB_ACCESS_TOKEN":
+                log("  WB_ACCESS_TOKEN 最后更新：%s" % s.get("updated_at", "?"))
         need = ["WB_ACCESS_TOKEN", "WECHAT_PUSH_TYPE", "WECHAT_PUSH_KEY"]
         missing = [n for n in need if n not in names]
         if missing and not failed:
