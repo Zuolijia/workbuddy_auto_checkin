@@ -9,7 +9,9 @@
     python refresh_token.py                       # 打印 token + 手动配置指引
     python refresh_token.py --gh-repo OWNER/REPO  # 有 gh CLI 时直接写入 Secret
                                                   # 没有 gh 则打印 token + 手动配置指引
-（打包成 refresh_token.exe 后用法相同，双击运行等价于无参数形式）
+
+只依赖标准库，无需 pip install 任何东西。
+没装 Python 时用 WorkBuddy 桌面版自带的解释器（路径见 README「没装 Python 时怎么跑」）。
 
 安全约定：
   - 明文 token 只出现在本进程内存与最终那一次目标位置；

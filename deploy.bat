@@ -142,11 +142,13 @@ echo ── 第 C 步：在本机导出 token（覆盖第 B 步的占位）─�
 echo.
 echo  打开 PowerShell 或 cmd，cd 到这个项目目录，运行：
 echo.
-echo      refresh_token.exe --gh-repo %GITHUB_USER%/%REPO_NAME%
-echo.
-echo  或装了 Python：
-echo.
 echo      python refresh_token.py --gh-repo %GITHUB_USER%/%REPO_NAME%
+echo.
+echo  没装 Python？WorkBuddy 客户端自带一个解释器，路径形如：
+echo.
+echo      %USERPROFILE%\.workbuddy\binaries\python\versions\<版本号>\python.exe
+echo.
+echo  版本号见同目录下的 current 文件；仓库 README 里有自动定位命令。
 echo.
 echo  屏幕显示 '已写入 GitHub Secret WB_ACCESS_TOKEN' 即完成。
 echo.

@@ -12,6 +12,9 @@
   复制 `----- 以下为 token -----` 到 `----- 以上为 token -----` 之间那串字符。
   装了 [gh CLI](https://cli.github.com/) 并已 `gh auth login` 的，也可以用
   `python refresh_token.py --gh-repo 你的用户名/workbuddy_auto_checkin` 直接写入 GitHub Secret。
+  > **没装 Python？** WorkBuddy 桌面版自带一个解释器，路径是
+  > `%USERPROFILE%\.workbuddy\binaries\python\versions\<版本号>\python.exe`（版本号见同目录的 `current` 文件），
+  > 详见主仓库 README 的「没装 Python 时怎么跑」。
 - 微信推送渠道（可选，不填就只回写表格不推送）：
   - **Server酱**：扫码登录 https://sct.ftqq.com/login，拿 SendKey
   - **PushPlus**：扫码关注公众号「pushplus 推送加」，在「个人中心」拿 token

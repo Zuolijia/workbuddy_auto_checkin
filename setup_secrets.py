@@ -17,6 +17,11 @@
     WB_PUSH_TYPE   推送渠道，serverchan 或 pushplus（默认 serverchan）
     WB_PUSH_KEY    对应的 SendKey / token（不给则跳过推送类 Secret）
 
+依赖：
+    PyNaCl —— GitHub 写入 Secret 需 libsodium box_seal 端到端加密。
+    没有就装一次：python -m pip install --user pynacl
+    （用 WorkBuddy 自带解释器时把 python 换成那个路径，见 README）
+
 命令行：
     --repo OWNER/REPO   指定目标仓库（默认 Zuolijia/workbuddy_auto_checkin）
     --refresh           本机重新导出 WorkBuddy token，并保留已配好的推送渠道配置

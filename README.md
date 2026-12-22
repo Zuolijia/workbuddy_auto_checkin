@@ -27,12 +27,13 @@ WorkBuddy「Buddy 加油站」的每日自动化：**签到领积分**、**派�
 
 ## 新手最快路径
 
-不想读完整文档？只需要 4 步：
+不想读完整文档？只需要 5 步：
 
 1. 拿一个微信推送 key：[Server酱](https://sct.ftqq.com/login) 扫码登录，或 [PushPlus](https://www.pushplus.plus) 公众号拿 token
 2. 申请一个 GitHub token（[第 4 步](#第-4-步配置-secrets) 有说明，**必须含 `Secrets` 权限**）
-3. 在项目根目录运行 `python setup_secrets.py` —— 一条命令写入全部 3 个 Secret
-4. 到 [Actions 页面](https://github.com/你的用户名/workbuddy_auto_checkin/actions) 点 **Run workflow** 试跑一次
+3. 装一次依赖：`pip install --user pynacl`（**没装 Python 看[这里](#没装-python-时怎么跑)**，WorkBuddy 自带解释器）
+4. 在项目根目录运行 `python setup_secrets.py` —— 一条命令写入全部 3 个 Secret
+5. 到 [Actions 页面](https://github.com/你的用户名/workbuddy_auto_checkin/actions) 点 **Run workflow** 试跑一次
 
 详细说明见下方 [快速开始](#快速开始)。
 
@@ -71,7 +72,9 @@ WorkBuddy「Buddy 加油站」的每日自动化：**签到领积分**、**派�
 
 - 一个 GitHub 账号
 - 一台装过 WorkBuddy **并且登录过**的电脑（只在配置时用一次）
-- **Python 3.8+**（本机导 token 用；脚本零第三方依赖，只需标准库）
+- **Python 3.8+**（本机导 token 用）。**没装也没关系**，WorkBuddy 桌面版自带一个解释器，见 [没装 Python 时怎么跑](#没装-python-时怎么跑)
+  - `refresh_token.py` 零第三方依赖，只需标准库
+  - `setup_secrets.py` 需要 `PyNaCl`（`pip install --user pynacl`），因为 GitHub 要求 Secret 必须用 box_seal 加密
 - 微信（用来收推送）—— 两个渠道任选：
   - **Server酱**：扫码关注「方糖」服务号即可，零门槛
   - **PushPlus**：扫码关注「pushplus 推送加」公众号，复制 token
@@ -131,15 +134,47 @@ python refresh_token.py
 > ```
 >
 > 屏幕显示「已写入 GitHub Secret WB_ACCESS_TOKEN」即完成，跳到第 5 步。
->
-> **没装 Python？** 仓库不收录二进制产物（保持仓库轻量），但你可以自己打一个，功能完全一致：
+
+### 没装 Python 时怎么跑
+
+WorkBuddy 桌面版自带一个 Python 解释器，**装过 WorkBuddy 就等于装了 Python**，不需要额外下载安装。
+
+它放在用户目录下：
+
+```text
+Windows     %USERPROFILE%\.workbuddy\binaries\python\versions\<版本号>\python.exe
+            例：C:\Users\你的用户名\.workbuddy\binaries\python\versions\3.13.12\python.exe
+
+macOS/Linux ~/.workbuddy/binaries/python/versions/<版本号>/bin/python3
+            例：~/.workbuddy/binaries/python/versions/3.13.12/bin/python3
+```
+
+版本号会随客户端升级变化，同目录下的 `current` 文件里写着当前版本号。不确定路径时，在 PowerShell 里跑这行会自动定位：
+
+```powershell
+& "$env:USERPROFILE\.workbuddy\binaries\python\versions\$(Get-Content "$env:USERPROFILE\.workbuddy\binaries\python\versions\current" -Raw).Trim()\python.exe" --version
+```
+
+能打印出版本号就说明路径对了。把输出路径当成 `python` 用即可，比如：
+
+```powershell
+& "C:\Users\你的用户名\.workbuddy\binaries\python\versions\3.13.12\python.exe" refresh_token.py
+```
+
+> `refresh_token.py` 只用标准库，**不需要装任何第三方包**。
+> 但第 4 步的 `setup_secrets.py` 需要 `PyNaCl`（GitHub 规定 Secret 必须用 box_seal 加密），这个包得单独装一次：
 >
 > ```
-> pip install pyinstaller
-> pyinstaller --onefile --name refresh_token --console refresh_token.py
+> python -m pip install --user pynacl
 > ```
 >
-> 产物在 `dist/refresh_token.exe`，双击即可运行。首次运行 Windows SmartScreen 可能拦截，点 **更多信息 → 仍要运行**。
+> 用自带解释器的话就是把 `python` 换成上面那个路径：
+>
+> ```
+> & "C:\Users\你的用户名\.workbuddy\binaries\python\versions\3.13.12\python.exe" -m pip install --user pynacl
+> ```
+>
+> `--user` 会装到用户目录，不动 WorkBuddy 客户端自己的安装目录。
 
 ### 第 4 步：配置 Secrets
 
@@ -165,6 +200,12 @@ python refresh_token.py
 ```
 python setup_secrets.py
 ```
+
+> 这个脚本要往 GitHub 写 Secret，必须用 box_seal 加密，所以需要 `PyNaCl`。没装的话先跑一次：
+>
+> ```
+> python -m pip install --user pynacl
+> ```
 
 脚本会依次引导你填 3 个值（token 输入不回显、不落盘），写完自动回读校验：
 
@@ -277,8 +318,8 @@ POST /v2/activity/growth/buddy/travel/depart     派出一趟
 
 ```text
 wb_auto.py                    云端执行主体：签到、领奖、派出、微信推送
-refresh_token.py              本机一次性操作：导出 WorkBuddy token
-setup_secrets.py              写入 3 个 GitHub Actions Secret（支持 --refresh）
+refresh_token.py              本机一次性操作：导出 WorkBuddy token（仅标准库）
+setup_secrets.py              写入 3 个 GitHub Actions Secret（支持 --refresh，需 PyNaCl）
 .github/workflows/daily.yml   cron 定义与执行步骤
 deploy_full.py                一键部署：用 gh CLI 自动 push + 配 Secret
 deploy.bat / deploy.sh        备选：GitHub API + PAT 方式的一键部署
@@ -313,6 +354,14 @@ python setup_secrets.py --refresh
 
 **写入 Secret 报 403 `Resource not accessible by personal access token`** — token 缺少 `Secrets` 权限。这是与 `Contents` 独立的一套权限，改已有 token 必须重新 **Generate**，点 Save 不生效。
 
+**`setup_secrets.py` 报「缺少 PyNaCl」** — GitHub 要求 Secret 必须用 libsodium 的 box_seal 加密，这个脚本依赖 `PyNaCl`。装一次就好：
+
+```
+python -m pip install --user pynacl
+```
+
+> 只有 `setup_secrets.py` 需要它（写 Secret）。`refresh_token.py` 只用标准库，装不装都能跑。
+
 **`refresh_token.py` 报「解密助手返回无效结果」** — 客户端升级后 Electron 内核路径变了。用 `WORKBUDDY_EXE` 手动指定内核（不是顶层启动器）：
 
 ```
@@ -339,7 +388,7 @@ set WORKBUDDY_EXE=E:\Program\Tecent\WorkBuddy\versions\5.13.2\WorkBuddy-app.exe
 - 依赖客户端私有接口，客户端升级可能改变接口或凭据格式，届时需更新脚本
 - 仅支持 `sym-v1` / `suite 1` 格式的加密信封；其它格式会明确返回 `UNSUPPORTED_ENVELOPE` 而非发送无效请求
 - 推送文案不带签名——标题级别 emoji + Markdown 内容；如果你想要卡片/链接预览，可改用 PushPlus 的 `template: "html"`
-- 仓库不收录 `refresh_token.exe` 等二进制产物，需要免 Python 环境请按上文自行打包
+- 仓库不收录 `refresh_token.exe` 等二进制产物（保持仓库轻量）；需要免 Python 环境时，用 WorkBuddy 客户端自带的解释器即可，见 [没装 Python 时怎么跑](#没装-python-时怎么跑)
 
 ## 备选部署：`deploy_full.py`（gh CLI）
 
